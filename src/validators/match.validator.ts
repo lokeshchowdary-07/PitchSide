@@ -13,8 +13,12 @@ export const startMatchSchema = z.object({
   toss_decision: z.enum(["BAT", "BOWL"]),
 });
 
+export const endMatchSchema = z.object({
+  potm_player_id: z.string().uuid().optional(),
+});
+
 const practicePlayerSchema = z.union([
-  z.object({ player_id: z.string().uuid() }),                                  // real, registered
+  z.object({ player_id: z.string().uuid() }), // real, registered
   z.object({ player_name: z.string().min(1), player_role: z.enum(["BATSMAN", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"]) }), // guest
 ]);
 

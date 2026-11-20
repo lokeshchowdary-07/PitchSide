@@ -1,7 +1,5 @@
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import prisma from "../prisma";
 
 export const createNextInnings = async (req: Request, res: Response) => {
   try {
@@ -21,6 +19,10 @@ export const createNextInnings = async (req: Request, res: Response) => {
 
     if (existingInnings.length >= 2) {
       return res.status(400).json({ message: "This match already has 2 innings (multi-innings formats like TEST aren't supported yet)." });
+    }
+
+    if (existingInnings.length === 1 && existingInnings[0].status !== "COMPLETED") {
+      return res.status(400).json({ message: "Innings 1 is still in progress. Complete innings 1 before starting innings 2." });
     }
 
     let battingTeamId: string;
@@ -54,6 +56,7 @@ export const createNextInnings = async (req: Request, res: Response) => {
 
     return res.status(201).json({ message: `Innings ${innings_number} started.`, innings });
   } catch (error) {
+    console.error("createNextInnings error:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 };
@@ -68,6 +71,7 @@ export const listInningsForMatch = async (req: Request, res: Response) => {
     });
     return res.status(200).json({ innings });
   } catch (error) {
+    console.error("listInningsForMatch error:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 };
@@ -84,6 +88,7 @@ export const getInningsById = async (req: Request, res: Response) => {
     }
     return res.status(200).json({ innings });
   } catch (error) {
+    console.error("getInningsById error:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 };

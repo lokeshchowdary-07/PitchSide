@@ -26,6 +26,7 @@ import {
   leaveTeam,
   listTeamMembers,
   removeMember,
+  transferCaptaincy,
   assignMemberRole,
   requestRoleChange,
   listRoleChangeRequests,
@@ -55,13 +56,16 @@ router.patch("/:teamId/members/:playerId/approve", authMiddleware, requireTeamRo
 router.patch("/:teamId/members/:playerId/reject", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), rejectJoinRequest);
 router.patch("/:teamId/members/:playerId/remove", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), removeMember);
 
-// --- Roles: direct assignment (captain/VC picks someone's role outright) ---
+// --- Captaincy Transfer: dedicated atomic leadership transfer ---
+router.patch("/:teamId/transfer-captain/:playerId", authMiddleware, requireTeamRole(["CAPTAIN"]), transferCaptaincy);
+
+// --- Roles: direct assignment (captain/VC modifies member/VC roles) ---
 router.patch("/:teamId/members/:playerId/role", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), validate(assignRoleSchema), assignMemberRole);
 
-// --- Roles: self-requested change, needs captain/VC approval ---
+// --- Roles: self-requested change, needs captain approval ---
 router.post("/:teamId/role-request", authMiddleware, validate(roleRequestSchema), requestRoleChange);
-router.get("/:teamId/role-requests", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), listRoleChangeRequests);
-router.patch("/:teamId/members/:playerId/role-request/approve", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), approveRoleChange);
-router.patch("/:teamId/members/:playerId/role-request/reject", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), rejectRoleChange);
+router.get("/:teamId/role-requests", authMiddleware, requireTeamRole(["CAPTAIN"]), listRoleChangeRequests);
+router.patch("/:teamId/members/:playerId/role-request/approve", authMiddleware, requireTeamRole(["CAPTAIN"]), approveRoleChange);
+router.patch("/:teamId/members/:playerId/role-request/reject", authMiddleware, requireTeamRole(["CAPTAIN"]), rejectRoleChange);
 
 export default router;

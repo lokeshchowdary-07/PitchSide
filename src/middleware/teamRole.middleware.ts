@@ -1,13 +1,19 @@
 import { Request, Response, NextFunction } from "express";
-import { PrismaClient, TeamRole } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import { TeamRole } from "@prisma/client";
+import prisma from "../prisma";
 
 export const requireTeamRole = (allowedRoles: TeamRole[]) =>
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const userId = (req as any).user.userId;
+      const userId = (req as any).user?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized token." });
+      }
+
       const { teamId } = req.params as { teamId: string };
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID is required." });
+      }
 
       const player = await prisma.player_profile.findUnique({ where: { user_id: userId } });
       if (!player) {
@@ -23,8 +29,10 @@ export const requireTeamRole = (allowedRoles: TeamRole[]) =>
       }
 
       (req as any).membership = membership;
+      (req as any).player = player;
       next();
     } catch (error) {
+      console.error("requireTeamRole error:", error);
       return res.status(500).json({ message: "Internal server error." });
     }
   };

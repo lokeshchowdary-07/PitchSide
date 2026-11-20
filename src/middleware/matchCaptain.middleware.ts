@@ -1,7 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import prisma from "../prisma";
 
 const isCaptainOfTeam = async (userId: string, teamId: string) => {
   const player = await prisma.player_profile.findUnique({ where: { user_id: userId } });
@@ -23,6 +21,7 @@ export const requireCaptainOfEitherTeamBody = async (req: Request, res: Response
     }
     return res.status(403).json({ message: "Only a captain of one of the two teams can create this match." });
   } catch (error) {
+    console.error("requireCaptainOfEitherTeamBody error:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 };
@@ -44,6 +43,7 @@ export const requireCaptainOfMatch = async (req: Request, res: Response, next: N
     }
     return res.status(403).json({ message: "Only a captain of one of the two teams can do this." });
   } catch (error) {
+    console.error("requireCaptainOfMatch error:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 };

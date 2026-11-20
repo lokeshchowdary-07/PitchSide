@@ -1,7 +1,5 @@
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import prisma from "../prisma";
 
 export const requestToJoinTeam = async (req: Request, res: Response) => {
   try {
@@ -31,7 +29,15 @@ export const requestToJoinTeam = async (req: Request, res: Response) => {
       }
       const updated = await prisma.teamMember.update({
         where: { team_id_player_id: { team_id: teamId, player_id: player.player_id } },
-        data: { status: "PENDING", role_team: "MEMBER", requested_at: new Date(), joined_at: null, left_at: null },
+        data: {
+          status: "PENDING",
+          role_team: "MEMBER",
+          requested_role: null,
+          role_requested_at: null,
+          requested_at: new Date(),
+          joined_at: null,
+          left_at: null,
+        },
       });
       return res.status(200).json({ message: "Join request sent.", membership: updated });
     }
@@ -64,6 +70,11 @@ const respondToJoinRequest = (decision: "ACTIVE" | "REJECTED") =>
     try {
       const teamId = req.params.teamId as string;
       const playerId = req.params.playerId as string;
+      const callerMembership = (req as any).membership;
+
+      if (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN")) {
+        return res.status(403).json({ message: "Only captains and vice-captains can respond to join requests." });
+      }
 
       const membership = await prisma.teamMember.findUnique({
         where: { team_id_player_id: { team_id: teamId, player_id: playerId } },
@@ -123,18 +134,98 @@ export const leaveTeam = async (req: Request, res: Response) => {
   }
 };
 
+export const transferCaptaincy = async (req: Request, res: Response) => {
+  try {
+    const teamId = req.params.teamId as string;
+    const targetPlayerId = req.params.playerId as string;
+    const callerMembership = (req as any).membership;
+
+    if (!callerMembership || callerMembership.role_team !== "CAPTAIN") {
+      return res.status(403).json({ message: "Only the current captain can transfer captaincy." });
+    }
+
+    if (callerMembership.player_id === targetPlayerId) {
+      return res.status(400).json({ message: "You cannot transfer captaincy to yourself." });
+    }
+
+    const targetMembership = await prisma.teamMember.findUnique({
+      where: { team_id_player_id: { team_id: teamId, player_id: targetPlayerId } },
+    });
+
+    if (!targetMembership || targetMembership.status !== "ACTIVE") {
+      return res.status(404).json({ message: "Target active member not found in this team." });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const oldCaptain = await tx.teamMember.update({
+        where: { team_id_player_id: { team_id: teamId, player_id: callerMembership.player_id } },
+        data: { role_team: "MEMBER" },
+      });
+
+      const newCaptain = await tx.teamMember.update({
+        where: { team_id_player_id: { team_id: teamId, player_id: targetPlayerId } },
+        data: { role_team: "CAPTAIN" },
+      });
+
+      return { oldCaptain, newCaptain };
+    });
+
+    return res.status(200).json({
+      message: "Captaincy transferred successfully.",
+      oldCaptain: result.oldCaptain,
+      newCaptain: result.newCaptain,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
 export const assignMemberRole = async (req: Request, res: Response) => {
   try {
     const teamId = req.params.teamId as string;
     const playerId = req.params.playerId as string;
     const { role_team } = req.body;
+    const callerMembership = (req as any).membership;
 
-    const membership = await prisma.teamMember.findUnique({
+    if (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN")) {
+      return res.status(403).json({ message: "You don't have permission to assign roles." });
+    }
+
+    if (callerMembership.player_id === playerId) {
+      return res.status(400).json({ message: "You cannot modify your own role through this endpoint." });
+    }
+
+    if (!["MEMBER", "VICE_CAPTAIN", "CAPTAIN"].includes(role_team)) {
+      return res.status(400).json({ message: "Invalid role specified." });
+    }
+
+    if (role_team === "CAPTAIN") {
+      return res.status(400).json({ message: "Cannot assign CAPTAIN role through this endpoint. Use the captaincy transfer endpoint." });
+    }
+
+    if (role_team === "VICE_CAPTAIN" && callerMembership.role_team !== "CAPTAIN") {
+      return res.status(403).json({ message: "Only the captain can appoint a vice-captain." });
+    }
+
+    const targetMembership = await prisma.teamMember.findUnique({
       where: { team_id_player_id: { team_id: teamId, player_id: playerId } },
     });
 
-    if (!membership || membership.status !== "ACTIVE") {
+    if (!targetMembership || targetMembership.status !== "ACTIVE") {
       return res.status(404).json({ message: "Active membership not found." });
+    }
+
+    if (callerMembership.role_team === "VICE_CAPTAIN") {
+      if (targetMembership.role_team === "CAPTAIN") {
+        return res.status(403).json({ message: "Vice-captains cannot modify the captain's role." });
+      }
+      if (targetMembership.role_team === "VICE_CAPTAIN") {
+        return res.status(403).json({ message: "Vice-captains cannot modify another vice-captain's role." });
+      }
+    }
+
+    if (targetMembership.role_team === role_team) {
+      return res.status(400).json({ message: "Target member already has this role." });
     }
 
     const updated = await prisma.teamMember.update({
@@ -167,13 +258,31 @@ export const removeMember = async (req: Request, res: Response) => {
   try {
     const teamId = req.params.teamId as string;
     const playerId = req.params.playerId as string;
+    const callerMembership = (req as any).membership;
 
-    const membership = await prisma.teamMember.findUnique({
+    if (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN")) {
+      return res.status(403).json({ message: "You don't have permission to remove members." });
+    }
+
+    if (callerMembership.player_id === playerId) {
+      return res.status(400).json({ message: "You cannot remove yourself. Use the leave team endpoint instead." });
+    }
+
+    const targetMembership = await prisma.teamMember.findUnique({
       where: { team_id_player_id: { team_id: teamId, player_id: playerId } },
     });
 
-    if (!membership || membership.status !== "ACTIVE") {
+    if (!targetMembership || targetMembership.status !== "ACTIVE") {
       return res.status(404).json({ message: "Active membership not found." });
+    }
+
+    if (callerMembership.role_team === "VICE_CAPTAIN") {
+      if (targetMembership.role_team === "CAPTAIN") {
+        return res.status(403).json({ message: "Vice-captains cannot remove the captain." });
+      }
+      if (targetMembership.role_team === "VICE_CAPTAIN") {
+        return res.status(403).json({ message: "Vice-captains cannot remove another vice-captain." });
+      }
     }
 
     const updated = await prisma.teamMember.update({
@@ -192,6 +301,10 @@ export const requestRoleChange = async (req: Request, res: Response) => {
     const userId = (req as any).user.userId;
     const teamId = req.params.teamId as string;
     const { requested_role } = req.body;
+
+    if (requested_role === "CAPTAIN") {
+      return res.status(400).json({ message: "Cannot request captaincy. Captaincy must be transferred by the current captain." });
+    }
 
     const player = await prisma.player_profile.findUnique({ where: { user_id: userId } });
     if (!player) {
@@ -241,13 +354,22 @@ const respondToRoleChange = (approve: boolean) =>
     try {
       const teamId = req.params.teamId as string;
       const playerId = req.params.playerId as string;
+      const callerMembership = (req as any).membership;
+
+      if (!callerMembership || callerMembership.role_team !== "CAPTAIN") {
+        return res.status(403).json({ message: "Only the captain can approve or reject role-change requests." });
+      }
 
       const membership = await prisma.teamMember.findUnique({
         where: { team_id_player_id: { team_id: teamId, player_id: playerId } },
       });
 
-      if (!membership || !membership.requested_role) {
-        return res.status(404).json({ message: "No pending role request found." });
+      if (!membership || membership.status !== "ACTIVE" || !membership.requested_role) {
+        return res.status(404).json({ message: "No pending role request found for an active member." });
+      }
+
+      if (approve && membership.requested_role === "CAPTAIN") {
+        return res.status(400).json({ message: "Captaincy cannot be assigned via role request. Use the captaincy transfer endpoint." });
       }
 
       const updated = await prisma.teamMember.update({

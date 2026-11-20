@@ -1,11 +1,26 @@
 import { Server } from "socket.io";
 import { Server as HttpServer } from "http";
+import jwt from "jsonwebtoken";
+import { JWT_SECRET } from "./config/env";
 
 let io: Server;
 
 export const initSocket = (httpServer: HttpServer) => {
   io = new Server(httpServer, {
-    cors: { origin: "*" }, // tighten to your real frontend origin once it exists
+    cors: { origin: "*" },
+  });
+
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        (socket as any).user = decoded;
+      } catch {
+        // Optional auth: allows public spectators to view live games without rejection
+      }
+    }
+    next();
   });
 
   io.on("connection", (socket) => {

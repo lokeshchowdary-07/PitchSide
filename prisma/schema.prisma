@@ -52,6 +52,7 @@ model Team {
   logo         String?
   description  String?
   is_temporary Boolean @default(false)
+  is_archived  Boolean @default(false)
 
   created_at DateTime @default(now())
 
@@ -89,10 +90,10 @@ model TeamMember {
 
 model Match {
   match_id           String       @id @default(uuid())
-  match_type         MatchType    @default(FORMAL)
   team1_id           String
   team2_id           String
   challenger_team_id String?
+  match_type         MatchType    @default(FORMAL)
   match_format       MatchFormat
   overs              Int
   status             MatchStatus  @default(PENDING)
@@ -288,10 +289,6 @@ enum MembershipStatus {
   REMOVED
 }
 
-enum MatchType {
-  FORMAL
-  PRACTICE
-}
 
 enum MatchFormat {
   T20
@@ -324,4 +321,9 @@ enum ResultType {
 enum InningsStatus {
   IN_PROGRESS
   COMPLETED
+}
+
+enum MatchType {
+  FORMAL
+  PRACTICE
 }
