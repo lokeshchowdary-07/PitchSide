@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --turf-sky: #e6f6ff;
+  --turf-light: #efffec;
+  --turf-parrot: #5ce13d;
+  --turf-stripe: #d6f9ce;
+  --pitch-clay: #efe0bf;
+  --leather-red: #ea333b;
+  --ink-green: #11311e;
+}
+
+.turf-surface {
+  background-color: #f4fff1;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(235, 254, 229, 0.68) 38%,
+      rgba(187, 245, 168, 0.56) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(92, 225, 61, 0.13) 0px,
+      rgba(92, 225, 61, 0.13) 58px,
+      rgba(255, 255, 255, 0.72) 58px,
+      rgba(255, 255, 255, 0.72) 116px
+    );
+  background-attachment: fixed;
+}
+
+.ground-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f6fff4 100%);
+  border: 1.5px solid #9ce889;
+  box-shadow:
+    0 10px 28px rgba(69, 196, 40, 0.11),
+    0 2px 6px rgba(69, 196, 40, 0.06);
+}
+
+.pitch-strip {
+  background: linear-gradient(180deg, #f5e7ca 0%, #e8d0a4 55%, #f1dec0 100%);
+  color: #3e260e;
+  border: 1.5px solid #c9a66b;
+  box-shadow:
+    inset 0 0 14px rgba(141, 98, 52, 0.14),
+    0 4px 12px rgba(92, 58, 30, 0.1);
+}
+
+.parrot-btn {
+  background: linear-gradient(180deg, #64e644 0%, #3ec322 100%);
+  color: #ffffff;
+  border: 1px solid #32a81d;
+  box-shadow:
+    0 5px 14px rgba(62, 195, 34, 0.34),
+    inset 0 1px 3px rgba(255, 255, 255, 0.5);
+}
+
+.leather-ball {
+  background: radial-gradient(circle at 30% 25%, #ff5e64 0%, #ea333b 54%, #b31920 100%);
+  color: #ffffff;
+  box-shadow:
+    0 6px 18px rgba(234, 51, 59, 0.36),
+    inset 0 2px 5px rgba(255, 232, 232, 0.55),
+    inset 0 -3px 6px rgba(90, 10, 12, 0.38);
+}
+
+.tactile-btn {
+  transition: transform 110ms cubic-bezier(0.22, 1.4, 0.36, 1), box-shadow 110ms ease, filter 110ms ease;
+  box-shadow: 0 3px 0 rgba(17, 49, 30, 0.16), 0 7px 14px rgba(62, 195, 34, 0.12);
+}
+
+.tactile-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+
+.tactile-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.975);
+  box-shadow: 0 1px 0 rgba(17, 49, 30, 0.2), 0 2px 4px rgba(17, 49, 30, 0.08);
+}
+
+.tactile-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #ebfde7;
+}
+::-webkit-scrollbar-thumb {
+  background: #7fe167;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #58d63b;
+}
