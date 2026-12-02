@@ -1,23 +1,27 @@
 import "dotenv/config";
 
-export const IS_PRODUCTION = process.env.NODE_ENV === "production";
+const stripWrappingQuotes = (value: string): string => value.trim().replace(/^["']+|["']+$/g, "");
+
+export const IS_PRODUCTION = stripWrappingQuotes(process.env.NODE_ENV || "").toLowerCase() === "production";
 export const PORT = Number(process.env.PORT) || 3000;
 
 const devFallbackJwtSecret = "PitchSide_JWT_Secret_2026_Development";
-if (IS_PRODUCTION && !process.env.JWT_SECRET) {
+const envJwtSecret = stripWrappingQuotes(process.env.JWT_SECRET || "");
+if (IS_PRODUCTION && !envJwtSecret) {
   throw new Error("JWT_SECRET environment variable must be set in production.");
 }
 
-export const JWT_SECRET = process.env.JWT_SECRET || devFallbackJwtSecret;
+export const JWT_SECRET = envJwtSecret || devFallbackJwtSecret;
 
-const normalizeOrigin = (value: string): string => value.trim().replace(/\/+$/, "");
+const normalizeOrigin = (value: string): string => stripWrappingQuotes(value).replace(/\/+$/, "");
 
-export const configuredCorsOrigins = (process.env.CORS_ORIGIN || "")
+export const configuredCorsOrigins = stripWrappingQuotes(process.env.CORS_ORIGIN || "")
   .split(",")
   .map(normalizeOrigin)
   .filter(Boolean);
 
-const allowVercelPreviews = process.env.CORS_ALLOW_VERCEL_PREVIEWS === "true";
+const allowVercelPreviews =
+  stripWrappingQuotes(process.env.CORS_ALLOW_VERCEL_PREVIEWS || "").toLowerCase() === "true";
 
 /**
  * Validates browser Origin headers against CORS_ORIGIN (and optional Vercel preview domains).
