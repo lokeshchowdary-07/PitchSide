@@ -1,7 +1,13 @@
 import axios from "axios";
 
-export const API_URL = import.meta.env.VITE_API_URL;
-export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL;
+const normalizeBaseUrl = (url?: string): string => (url ? url.trim().replace(/\/+$/, "") : "");
+
+export const API_URL = normalizeBaseUrl(import.meta.env.VITE_API_URL);
+export const SOCKET_URL = normalizeBaseUrl(import.meta.env.VITE_SOCKET_URL) || API_URL;
+
+if (!API_URL) {
+  console.error("VITE_API_URL is not configured. Set VITE_API_URL in your environment variables.");
+}
 
 export const api = axios.create({
   baseURL: API_URL,

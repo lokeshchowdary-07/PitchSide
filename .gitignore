@@ -1,12 +1,15 @@
 node_modules
 # Keep environment variables out of version control
 .env
+.env.*
+!.env.example
+!.env.*.example
 
 generated/prisma
 node_modules/
-.env
 dist/
 coverage/
+*.tsbuildinfo
 
 generated/
 

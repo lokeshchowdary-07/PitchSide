@@ -1,13 +1,17 @@
 import { Server } from "socket.io";
 import { Server as HttpServer } from "http";
 import jwt from "jsonwebtoken";
-import { JWT_SECRET } from "./config/env";
+import { JWT_SECRET, corsOriginHandler } from "./config/env";
 
 let io: Server;
 
 export const initSocket = (httpServer: HttpServer) => {
   io = new Server(httpServer, {
-    cors: { origin: "*" },
+    cors: {
+      origin: corsOriginHandler,
+      methods: ["GET", "POST"],
+      allowedHeaders: ["Authorization", "Content-Type"],
+    },
   });
 
   io.use((socket, next) => {
