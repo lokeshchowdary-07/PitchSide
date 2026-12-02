@@ -264,7 +264,7 @@ export interface LiveStateResponse {
 }
 
 export interface ScorecardBattingEntry {
-  player_id: string;
+  player_id?: string | null;
   player_name: string;
   runs: number;
   balls_faced: number;
@@ -278,7 +278,7 @@ export interface ScorecardBattingEntry {
 }
 
 export interface ScorecardBowlingEntry {
-  player_id: string;
+  player_id?: string | null;
   player_name: string;
   overs: string;
   runs_conceded: number;

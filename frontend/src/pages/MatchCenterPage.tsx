@@ -432,12 +432,16 @@ export const MatchCenterPage: React.FC = () => {
                           </td>
                         </tr>
                       ) : (
-                        currentInningsCard.batting.map((b) => (
-                          <tr key={b.player_id}>
+                        currentInningsCard.batting.map((b, bIdx) => (
+                          <tr key={`${b.player_id ?? b.player_name}-${bIdx}`}>
                             <td className="py-3 pr-4">
-                              <Link to={`/players/${b.player_id}`} className="font-bold text-[#11311E] hover:text-[#2EA44F]">
-                                {b.player_name}
-                              </Link>
+                              {b.player_id ? (
+                                <Link to={`/players/${b.player_id}`} className="font-bold text-[#11311E] hover:text-[#2EA44F]">
+                                  {b.player_name}
+                                </Link>
+                              ) : (
+                                <span className="font-semibold text-[#4B6B58]">{b.player_name}</span>
+                              )}
                               <div className="text-[11px] text-[#4B6B58]">
                                 {b.is_out
                                   ? formatDismissal(b.dismissal_type, b.bowler_name, b.fielder_name)
@@ -476,12 +480,16 @@ export const MatchCenterPage: React.FC = () => {
                           </td>
                         </tr>
                       ) : (
-                        currentInningsCard.bowling.map((bw) => (
-                          <tr key={bw.player_id}>
+                        currentInningsCard.bowling.map((bw, bwIdx) => (
+                          <tr key={`${bw.player_id ?? bw.player_name}-${bwIdx}`}>
                             <td className="py-2.5 pr-4">
-                              <Link to={`/players/${bw.player_id}`} className="font-bold text-[#11311E] hover:text-[#2EA44F]">
-                                {bw.player_name}
-                              </Link>
+                              {bw.player_id ? (
+                                <Link to={`/players/${bw.player_id}`} className="font-bold text-[#11311E] hover:text-[#2EA44F]">
+                                  {bw.player_name}
+                                </Link>
+                              ) : (
+                                <span className="font-semibold text-[#4B6B58]">{bw.player_name}</span>
+                              )}
                             </td>
                             <td className="py-2.5 px-2 text-right">{bw.overs}</td>
                             <td className="py-2.5 px-2 text-right text-[#4B6B58]">{bw.runs_conceded}</td>

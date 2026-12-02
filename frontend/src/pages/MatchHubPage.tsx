@@ -36,6 +36,7 @@ export const MatchHubPage: React.FC = () => {
   const [featuredLive, setFeaturedLive] = useState<LiveStateResponse | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse>({ batting: [], bowling: [] });
   const [filter, setFilter] = useState<FilterTab>("ALL");
+  const [showAllMatches, setShowAllMatches] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [prError, setPrError] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export const MatchHubPage: React.FC = () => {
     try {
       const [matchRes, lbRes] = await Promise.all([
         api.get<{ matches: Match[] }>("/matches"),
-        api.get<LeaderboardResponse>("/players/leaderboard", { params: { limit: 10 } }).catch(() => ({
+        api.get<LeaderboardResponse>("/players/leaderboard", { params: { limit: 5 } }).catch(() => ({
           data: { batting: [], bowling: [] },
         })),
       ]);
@@ -147,6 +148,11 @@ export const MatchHubPage: React.FC = () => {
     if (filter === "ALL") return matches;
     return matches.filter((m) => m.status === filter);
   }, [matches, filter]);
+
+  const displayedMatches = useMemo(
+    () => (showAllMatches ? filteredMatches : filteredMatches.slice(0, 4)),
+    [filteredMatches, showAllMatches]
+  );
 
   const canManageMatch = (m: Match) => {
     const isEitherCap = myCaptainTeamIds.has(m.team1_id) || myCaptainTeamIds.has(m.team2_id);
@@ -359,7 +365,10 @@ export const MatchHubPage: React.FC = () => {
               {(["ALL", "LIVE", "PENDING", "SCHEDULED", "COMPLETED"] as FilterTab[]).map((tab) => (
                 <button
                   key={tab}
-                  onClick={() => setFilter(tab)}
+                  onClick={() => {
+                    setFilter(tab);
+                    setShowAllMatches(false);
+                  }}
                   className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all ${
                     filter === tab ? "parrot-btn text-white shadow-sm" : "text-[#3B6B38] hover:text-[#11311E] hover:bg-[#EEFFE9]"
                   }`}
@@ -369,7 +378,7 @@ export const MatchHubPage: React.FC = () => {
               ))}
             </div>
 
-            <SeamDivider label="Matches" />
+            <SeamDivider label={showAllMatches ? `All Matches (${filteredMatches.length})` : "Recent Matches"} />
 
             {loading ? (
               <GroundLoader message="Checking ground fixtures..." />
@@ -380,8 +389,9 @@ export const MatchHubPage: React.FC = () => {
                 <p className="text-xs text-[#4B6B58]">Issue a formal challenge or spin up a practice match.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4">
-                {filteredMatches.map((m) => {
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4">
+                  {displayedMatches.map((m) => {
                   const isT1Cap = myCaptainTeamIds.has(m.team1_id);
                   const isT2Cap = myCaptainTeamIds.has(m.team2_id);
                   const isEitherCap = isT1Cap || isT2Cap;
@@ -487,6 +497,19 @@ export const MatchHubPage: React.FC = () => {
                     </div>
                   );
                 })}
+                </div>
+
+                {filteredMatches.length > 4 && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllMatches((v) => !v)}
+                      className="tactile-btn px-5 py-2.5 rounded-xl bg-white border border-[#9CE889] text-xs sm:text-sm font-extrabold text-[#167A19] hover:bg-[#EEFFE9]"
+                    >
+                      {showAllMatches ? "Show Recent 4 Matches" : `View All ${filteredMatches.length} Matches`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -512,7 +535,7 @@ export const MatchHubPage: React.FC = () => {
               <div className="ground-card rounded-3xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-[#167A19]">
-                    Top Batsmen
+                    Top 5 Batsmen
                   </span>
                   <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#E3FDE0] text-[#167A19] border border-[#8CE279]">
                     Batting Leaders
@@ -573,7 +596,7 @@ export const MatchHubPage: React.FC = () => {
               <div className="ground-card rounded-3xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-[#B71C1C]">
-                    Top Bowlers
+                    Top 5 Bowlers
                   </span>
                   <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-red-100 text-[#B71C1C] border border-red-200">
                     Bowling Leaders

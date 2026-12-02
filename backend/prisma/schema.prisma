@@ -221,6 +221,7 @@ model InningStat {
   wides        Int @default(0)
   no_balls     Int @default(0)
   penalty_runs Int @default(0)
+  scorecard_data Json?
 
   match        Match @relation(fields: [match_id], references: [match_id])
   batting_team Team  @relation("batting_team", fields: [batting_team_id], references: [team_id])

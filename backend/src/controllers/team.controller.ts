@@ -116,7 +116,7 @@ export const listMyTeams = async (req: Request, res: Response) => {
       where: {
         player_id: player.player_id,
         status: "ACTIVE",
-        team: { is_archived: false },
+        team: { is_archived: false, is_temporary: false },
       },
       include: { team: true },
     });

@@ -378,6 +378,7 @@ export function buildStatsMapFromScorecard(
   }
   for (const inn of scorecard.innings) {
     for (const b of inn.batting) {
+      if (!b.player_id) continue;
       const existing = map[b.player_id] ?? {
         player_id: b.player_id,
         player_name: b.player_name,
@@ -402,6 +403,7 @@ export function buildStatsMapFromScorecard(
       };
     }
     for (const bw of inn.bowling) {
+      if (!bw.player_id) continue;
       const existing = map[bw.player_id] ?? {
         player_id: bw.player_id,
         player_name: bw.player_name,
