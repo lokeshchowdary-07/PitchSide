@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authMiddleware } from "../middleware/auth.middleware";
+import { authMiddleware, requireAdmin } from "../middleware/auth.middleware";
 import { validate } from "../middleware/validate.middleware";
 import {
   claimGuestSchema,
@@ -7,6 +7,8 @@ import {
   updatePlayerProfileSchema,
 } from "../validators/player.validator";
 import {
+  adminDeletePlayer,
+  adminUpdatePlayer,
   claimGuestProfile,
   createPlayerProfile,
   getLeaderboard,
@@ -25,5 +27,7 @@ router.get("/profile", authMiddleware, getOwnPlayerProfile);
 router.patch("/profile", authMiddleware, validate(updatePlayerProfileSchema), updateOwnPlayerProfile);
 router.post("/claim-guest", authMiddleware, validate(claimGuestSchema), claimGuestProfile);
 router.get("/:id", getPlayerById);
+router.patch("/:id", authMiddleware, requireAdmin, validate(updatePlayerProfileSchema), adminUpdatePlayer);
+router.delete("/:id", authMiddleware, requireAdmin, adminDeletePlayer);
 
 export default router;

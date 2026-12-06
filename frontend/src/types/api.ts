@@ -29,6 +29,7 @@ export interface User {
   phone?: string | null;
   profile_picture?: string | null;
   bio?: string | null;
+  is_admin?: boolean;
 }
 
 export interface PlayerStat {

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import prisma from "../prisma";
+import { isUserAdmin } from "./auth.middleware";
 
 const isCaptainOfTeam = async (userId: string, teamId: string) => {
   const player = await prisma.player_profile.findUnique({ where: { user_id: userId } });
@@ -15,6 +16,11 @@ export const requireCaptainOfEitherTeamBody = async (req: Request, res: Response
   try {
     const userId = (req as any).user.userId;
     const { team1_id, team2_id } = req.body;
+
+    if (await isUserAdmin(userId)) {
+      (req as any).isAdmin = true;
+      return next();
+    }
 
     if ((await isCaptainOfTeam(userId, team1_id)) || (await isCaptainOfTeam(userId, team2_id))) {
       return next();
@@ -35,6 +41,12 @@ export const requireCaptainOfMatch = async (req: Request, res: Response, next: N
     const match = await prisma.match.findUnique({ where: { match_id: matchId } });
     if (!match) {
       return res.status(404).json({ message: "Match not found." });
+    }
+
+    if (await isUserAdmin(userId)) {
+      (req as any).match = match;
+      (req as any).isAdmin = true;
+      return next();
     }
 
     // Practice matches: only the host who created the match can start, score, undo, or end it

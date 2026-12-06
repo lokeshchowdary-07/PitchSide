@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Eye, Play, Radio, Trophy } from "lucide-react";
+import { Eye, Play, Radio, Trash2, Trophy } from "lucide-react";
 import { api, getApiError } from "../lib/api";
 import { getSocket } from "../lib/socket";
 import { useAuth } from "../context/AuthContext";
@@ -18,7 +18,7 @@ import { PageTransition } from "../components/PageTransition";
 export const MatchCenterPage: React.FC = () => {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate = useNavigate();
-  const { user, playerProfile } = useAuth();
+  const { user, isAdmin, playerProfile } = useAuth();
 
   const [match, setMatch] = useState<Match | null>(null);
   const [live, setLive] = useState<LiveStateResponse | null>(null);
@@ -26,6 +26,7 @@ export const MatchCenterPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<number>(0);
   const [isCaptain, setIsCaptain] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Instant Start Match controls for SCHEDULED matches
@@ -133,15 +134,24 @@ export const MatchCenterPage: React.FC = () => {
       void loadAll();
     };
 
+    const onMatchDeleted = (payload: { match_id?: string }) => {
+      if (!payload?.match_id || payload.match_id === matchId) {
+        setMatch(null);
+        setError("This match was deleted by an admin.");
+      }
+    };
+
     joinRoom();
     socket.on("connect", onReconnect);
     socket.on("ball_scored", onBallScored);
     socket.on("ball_undone", onBallUndone);
+    socket.on("match_deleted", onMatchDeleted);
 
     return () => {
       socket.off("connect", onReconnect);
       socket.off("ball_scored", onBallScored);
       socket.off("ball_undone", onBallUndone);
+      socket.off("match_deleted", onMatchDeleted);
       socket.emit("leave_match", matchId);
     };
   }, [matchId, loadAll]);
@@ -163,13 +173,36 @@ export const MatchCenterPage: React.FC = () => {
     );
   }
 
-  // Practice matches: ONLY the host who created the match can start and score
+  // Practice matches: host or admin can start/score; formal matches: captains or admin
   const canManage =
-    match.match_type === "PRACTICE"
+    isAdmin ||
+    (match.match_type === "PRACTICE"
       ? match.host_user_id
         ? match.host_user_id === user?.user_id
         : isCaptain
-      : isCaptain;
+      : isCaptain);
+
+  const handleDeleteMatch = async () => {
+    const label = `${scorecard.team1} vs ${scorecard.team2}`;
+    const msg =
+      match.status === "LIVE"
+        ? `Delete LIVE match "${label}" and all recorded deliveries?`
+        : match.status === "COMPLETED"
+        ? `Delete COMPLETED match "${label}"? Career player and team stats from this match will also be reverted.`
+        : `Delete match "${label}" (${match.status}) permanently?`;
+    if (!window.confirm(msg)) return;
+
+    setDeleting(true);
+    setError(null);
+    try {
+      await api.delete(`/matches/${match.match_id}`);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(getApiError(err, "Failed to delete match."));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleStartMatch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,24 +249,38 @@ export const MatchCenterPage: React.FC = () => {
               )}
             </div>
 
-            {canManage && match.status === "SCHEDULED" && (
-              <button
-                onClick={() => setShowStartForm((v) => !v)}
-                className="tactile-btn parrot-btn inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold text-white"
-              >
-                <Play className="w-4 h-4" />
-                Start Match
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {canManage && match.status === "SCHEDULED" && (
+                <button
+                  onClick={() => setShowStartForm((v) => !v)}
+                  className="tactile-btn parrot-btn inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold text-white"
+                >
+                  <Play className="w-4 h-4" />
+                  Start Match
+                </button>
+              )}
 
-            {canManage && match.status === "LIVE" && (
-              <Link
-                to={`/matches/${match.match_id}/score`}
-                className="tactile-btn leather-ball px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold text-white"
-              >
-                Open Host Scorer
-              </Link>
-            )}
+              {canManage && match.status === "LIVE" && (
+                <Link
+                  to={`/matches/${match.match_id}/score`}
+                  className="tactile-btn leather-ball px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold text-white"
+                >
+                  Open Host Scorer
+                </Link>
+              )}
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleDeleteMatch()}
+                  className="tactile-btn inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-red-50 border border-red-300 text-xs sm:text-sm font-extrabold text-red-700 hover:bg-red-100"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {deleting ? "Deleting..." : "Delete Match"}
+                </button>
+              )}
+            </div>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-black text-[#11311E]">

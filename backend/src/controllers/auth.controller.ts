@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import prisma from "../prisma";
 import { generateToken } from "../utils/jwt.utils";
 import { claimGuestProfileInTx } from "./player.controller";
+import { isAdminEmail } from "../config/env";
 
 export const login = async (req: Request, res: Response) => {
   try {
@@ -43,6 +44,7 @@ export const login = async (req: Request, res: Response) => {
         phone: user.phone,
         profile_picture: user.profile_picture,
         bio: user.bio,
+        is_admin: isAdminEmail(user.email),
       },
     });
   } catch (error) {
@@ -110,6 +112,7 @@ export const register = async (req: Request, res: Response) => {
         phone: user.phone,
         profile_picture: user.profile_picture,
         bio: user.bio,
+        is_admin: isAdminEmail(user.email),
       },
       ...(player ? { player } : {}),
     });
@@ -144,6 +147,7 @@ export const me = async (req: Request, res: Response) => {
         phone: user.phone,
         profile_picture: user.profile_picture,
         bio: user.bio,
+        is_admin: isAdminEmail(user.email),
       },
     });
   } catch (error) {

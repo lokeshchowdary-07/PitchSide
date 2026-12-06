@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { TeamRole } from "@prisma/client";
 import prisma from "../prisma";
+import { isUserAdmin } from "./auth.middleware";
 
 export const requireTeamRole = (allowedRoles: TeamRole[]) =>
   async (req: Request, res: Response, next: NextFunction) => {
@@ -13,6 +14,11 @@ export const requireTeamRole = (allowedRoles: TeamRole[]) =>
       const { teamId } = req.params as { teamId: string };
       if (!teamId) {
         return res.status(400).json({ message: "Team ID is required." });
+      }
+
+      if (await isUserAdmin(userId)) {
+        (req as any).isAdmin = true;
+        return next();
       }
 
       const player = await prisma.player_profile.findUnique({ where: { user_id: userId } });

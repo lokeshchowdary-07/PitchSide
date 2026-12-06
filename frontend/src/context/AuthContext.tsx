@@ -6,6 +6,7 @@ import type { PlayerProfile, User } from "../types/api";
 interface AuthContextValue {
   token: string | null;
   user: User | null;
+  isAdmin: boolean;
   playerProfile: PlayerProfile | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -87,11 +88,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshSocketAuth();
   };
 
+  const isAdmin = Boolean(
+    user?.is_admin || user?.email?.trim().toLowerCase() === "pangulurilokesh7@gmail.com"
+  );
+
   return (
     <AuthContext.Provider
       value={{
         token,
         user,
+        isAdmin,
         playerProfile,
         loading,
         login,

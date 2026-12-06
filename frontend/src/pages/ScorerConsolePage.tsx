@@ -12,6 +12,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   Trophy,
   UserCheck,
   X,
@@ -83,7 +84,7 @@ function readJsonStorage<T>(storage: Storage, key: string): T | null {
 export const ScorerConsolePage: React.FC = () => {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate = useNavigate();
-  const { user, playerProfile, logout } = useAuth();
+  const { user, isAdmin, playerProfile, logout } = useAuth();
 
   // Server-sourced domain state
   const [match, setMatch] = useState<Match | null>(null);
@@ -339,14 +340,16 @@ export const ScorerConsolePage: React.FC = () => {
 
       const allMembers = [...t1Mems, ...t2Mems];
 
-      // Determine host / captain authorization cleanly
-      let allowed = false;
-      if (m.match_type === "PRACTICE" && m.host_user_id) {
-        allowed = m.host_user_id === user?.user_id;
-      } else if (playerProfile) {
-        allowed =
-          t1Mems.some((x) => x.player_id === playerProfile.player_id && x.role_team === "CAPTAIN") ||
-          t2Mems.some((x) => x.player_id === playerProfile.player_id && x.role_team === "CAPTAIN");
+      // Determine host / captain / admin authorization cleanly
+      let allowed = Boolean(isAdmin);
+      if (!allowed) {
+        if (m.match_type === "PRACTICE" && m.host_user_id) {
+          allowed = m.host_user_id === user?.user_id;
+        } else if (playerProfile) {
+          allowed =
+            t1Mems.some((x) => x.player_id === playerProfile.player_id && x.role_team === "CAPTAIN") ||
+            t2Mems.some((x) => x.player_id === playerProfile.player_id && x.role_team === "CAPTAIN");
+        }
       }
       setForbidden(!allowed);
 
@@ -381,7 +384,7 @@ export const ScorerConsolePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [matchId, user?.user_id, playerProfile, applyInningsAndRebuild, handleAuthError]);
+  }, [matchId, user?.user_id, isAdmin, playerProfile, applyInningsAndRebuild, handleAuthError]);
 
   useEffect(() => {
     void loadConsole();
@@ -473,15 +476,24 @@ export const ScorerConsolePage: React.FC = () => {
       }
     };
 
+    const handleMatchDeleted = (payload: { match_id?: string }) => {
+      if (!payload?.match_id || payload.match_id === matchId) {
+        setMatch(null);
+        setError("This match was deleted by an admin.");
+      }
+    };
+
     handleJoin();
     socket.on("connect", handleConnect);
     socket.on("ball_scored", handleBallScored);
     socket.on("ball_undone", handleBallUndone);
+    socket.on("match_deleted", handleMatchDeleted);
 
     return () => {
       socket.off("connect", handleConnect);
       socket.off("ball_scored", handleBallScored);
       socket.off("ball_undone", handleBallUndone);
+      socket.off("match_deleted", handleMatchDeleted);
       socket.emit("leave_match", matchId);
     };
   }, [matchId, refetchInningsAndScorecard]);
@@ -917,8 +929,35 @@ export const ScorerConsolePage: React.FC = () => {
     }
   };
 
-  // =========================================================
-  // PROMPT CONFIRMATIONS: OPENERS, NEXT_BATSMAN, STRIKE_CHOICE, NEXT_BOWLER
+  const handleDeleteMatch = async () => {
+    if (!matchId || !match || inFlightRef.current) return;
+    const label = `${match.team1?.team_name ?? "Team 1"} vs ${match.team2?.team_name ?? "Team 2"}`;
+    const msg =
+      match.status === "LIVE"
+        ? `Delete LIVE match "${label}" and all recorded deliveries?`
+        : match.status === "COMPLETED"
+        ? `Delete COMPLETED match "${label}"? Career stats from this match will also be reverted.`
+        : `Delete match "${label}" (${match.status}) permanently?`;
+    if (!window.confirm(msg)) return;
+
+    setMenuOpen(false);
+    inFlightRef.current = true;
+    setInFlight(true);
+    setInFlightLabel("Deleting match...");
+    setError(null);
+    try {
+      await api.delete(`/matches/${matchId}`);
+      navigate("/", { replace: true });
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(getApiError(err, "Failed to delete match."));
+      }
+    } finally {
+      inFlightRef.current = false;
+      setInFlight(false);
+      setInFlightLabel("");
+    }
+  };
   // =========================================================
   const confirmOpeners = () => {
     if (!openerStriker || !openerNonStriker || !openerBowler) {
@@ -1172,6 +1211,17 @@ export const ScorerConsolePage: React.FC = () => {
           >
             View Full Scorecard
           </Link>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={inFlight}
+              onClick={() => void handleDeleteMatch()}
+              className="tactile-btn w-full py-3 rounded-2xl bg-red-50 border border-red-300 text-xs font-extrabold uppercase tracking-wider text-red-700 inline-flex items-center justify-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" />
+              {inFlight ? inFlightLabel : "Delete Match (Admin)"}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1257,6 +1307,17 @@ export const ScorerConsolePage: React.FC = () => {
               {inFlight ? inFlightLabel : "Start Match"}
             </button>
           </form>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={inFlight}
+              onClick={() => void handleDeleteMatch()}
+              className="tactile-btn w-full py-3 rounded-2xl bg-red-50 border border-red-300 text-xs font-extrabold text-red-700 inline-flex items-center justify-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" />
+              {inFlight ? inFlightLabel : "Delete Match (Admin)"}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1287,6 +1348,17 @@ export const ScorerConsolePage: React.FC = () => {
             <Play className="w-4 h-4" />
             {inFlight ? inFlightLabel : "Start 1st Innings"}
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={inFlight}
+              onClick={() => void handleDeleteMatch()}
+              className="tactile-btn w-full py-3 rounded-2xl bg-red-50 border border-red-300 text-xs font-extrabold text-red-700 inline-flex items-center justify-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" />
+              {inFlight ? inFlightLabel : "Delete Live Match (Admin)"}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1380,6 +1452,18 @@ export const ScorerConsolePage: React.FC = () => {
               <RotateCcw className="w-4 h-4" />
               {inFlight ? inFlightLabel : "Undo Last Ball (Reopen Innings)"}
             </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={inFlight}
+                onClick={() => void handleDeleteMatch()}
+                className="tactile-btn w-full py-3 rounded-2xl bg-red-50 border border-red-300 text-xs font-extrabold text-red-700 inline-flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                {inFlight ? inFlightLabel : "Delete Match (Admin)"}
+              </button>
+            )}
           </div>
         </div>
 
@@ -2322,6 +2406,18 @@ export const ScorerConsolePage: React.FC = () => {
               <Flag className="w-4 h-4" />
               End Match
             </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={inFlight}
+                onClick={() => void handleDeleteMatch()}
+                className="tactile-btn w-full min-h-[56px] px-4 rounded-2xl bg-red-50 border border-red-300 text-sm font-black text-red-700 flex items-center gap-3"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete Live Match (Admin)
+              </button>
+            )}
           </div>
         </BottomSheet>
       )}

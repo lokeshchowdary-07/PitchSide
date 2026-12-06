@@ -70,9 +70,10 @@ const respondToJoinRequest = (decision: "ACTIVE" | "REJECTED") =>
     try {
       const teamId = req.params.teamId as string;
       const playerId = req.params.playerId as string;
+      const isAdmin = Boolean((req as any).isAdmin);
       const callerMembership = (req as any).membership;
 
-      if (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN")) {
+      if (!isAdmin && (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN"))) {
         return res.status(403).json({ message: "Only captains and vice-captains can respond to join requests." });
       }
 
@@ -138,13 +139,14 @@ export const transferCaptaincy = async (req: Request, res: Response) => {
   try {
     const teamId = req.params.teamId as string;
     const targetPlayerId = req.params.playerId as string;
+    const isAdmin = Boolean((req as any).isAdmin);
     const callerMembership = (req as any).membership;
 
-    if (!callerMembership || callerMembership.role_team !== "CAPTAIN") {
+    if (!isAdmin && (!callerMembership || callerMembership.role_team !== "CAPTAIN")) {
       return res.status(403).json({ message: "Only the current captain can transfer captaincy." });
     }
 
-    if (callerMembership.player_id === targetPlayerId) {
+    if (!isAdmin && callerMembership.player_id === targetPlayerId) {
       return res.status(400).json({ message: "You cannot transfer captaincy to yourself." });
     }
 
@@ -156,11 +158,27 @@ export const transferCaptaincy = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Target active member not found in this team." });
     }
 
+    const previousCaptainId =
+      callerMembership?.role_team === "CAPTAIN"
+        ? callerMembership.player_id
+        : (
+            await prisma.teamMember.findFirst({
+              where: { team_id: teamId, status: "ACTIVE", role_team: "CAPTAIN" },
+              select: { player_id: true },
+            })
+          )?.player_id ?? null;
+
+    if (previousCaptainId === targetPlayerId) {
+      return res.status(400).json({ message: "Target player is already the team captain." });
+    }
+
     const result = await prisma.$transaction(async (tx) => {
-      const oldCaptain = await tx.teamMember.update({
-        where: { team_id_player_id: { team_id: teamId, player_id: callerMembership.player_id } },
-        data: { role_team: "MEMBER" },
-      });
+      const oldCaptain = previousCaptainId
+        ? await tx.teamMember.update({
+            where: { team_id_player_id: { team_id: teamId, player_id: previousCaptainId } },
+            data: { role_team: "MEMBER" },
+          })
+        : null;
 
       const newCaptain = await tx.teamMember.update({
         where: { team_id_player_id: { team_id: teamId, player_id: targetPlayerId } },
@@ -185,13 +203,14 @@ export const assignMemberRole = async (req: Request, res: Response) => {
     const teamId = req.params.teamId as string;
     const playerId = req.params.playerId as string;
     const { role_team } = req.body;
+    const isAdmin = Boolean((req as any).isAdmin);
     const callerMembership = (req as any).membership;
 
-    if (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN")) {
+    if (!isAdmin && (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN"))) {
       return res.status(403).json({ message: "You don't have permission to assign roles." });
     }
 
-    if (callerMembership.player_id === playerId) {
+    if (!isAdmin && callerMembership.player_id === playerId) {
       return res.status(400).json({ message: "You cannot modify your own role through this endpoint." });
     }
 
@@ -203,7 +222,7 @@ export const assignMemberRole = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Cannot assign CAPTAIN role through this endpoint. Use the captaincy transfer endpoint." });
     }
 
-    if (role_team === "VICE_CAPTAIN" && callerMembership.role_team !== "CAPTAIN") {
+    if (!isAdmin && role_team === "VICE_CAPTAIN" && callerMembership?.role_team !== "CAPTAIN") {
       return res.status(403).json({ message: "Only the captain can appoint a vice-captain." });
     }
 
@@ -215,7 +234,7 @@ export const assignMemberRole = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Active membership not found." });
     }
 
-    if (callerMembership.role_team === "VICE_CAPTAIN") {
+    if (!isAdmin && callerMembership?.role_team === "VICE_CAPTAIN") {
       if (targetMembership.role_team === "CAPTAIN") {
         return res.status(403).json({ message: "Vice-captains cannot modify the captain's role." });
       }
@@ -258,13 +277,14 @@ export const removeMember = async (req: Request, res: Response) => {
   try {
     const teamId = req.params.teamId as string;
     const playerId = req.params.playerId as string;
+    const isAdmin = Boolean((req as any).isAdmin);
     const callerMembership = (req as any).membership;
 
-    if (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN")) {
+    if (!isAdmin && (!callerMembership || (callerMembership.role_team !== "CAPTAIN" && callerMembership.role_team !== "VICE_CAPTAIN"))) {
       return res.status(403).json({ message: "You don't have permission to remove members." });
     }
 
-    if (callerMembership.player_id === playerId) {
+    if (callerMembership?.player_id === playerId) {
       return res.status(400).json({ message: "You cannot remove yourself. Use the leave team endpoint instead." });
     }
 
@@ -276,7 +296,7 @@ export const removeMember = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Active membership not found." });
     }
 
-    if (callerMembership.role_team === "VICE_CAPTAIN") {
+    if (!isAdmin && callerMembership?.role_team === "VICE_CAPTAIN") {
       if (targetMembership.role_team === "CAPTAIN") {
         return res.status(403).json({ message: "Vice-captains cannot remove the captain." });
       }
@@ -354,9 +374,10 @@ const respondToRoleChange = (approve: boolean) =>
     try {
       const teamId = req.params.teamId as string;
       const playerId = req.params.playerId as string;
+      const isAdmin = Boolean((req as any).isAdmin);
       const callerMembership = (req as any).membership;
 
-      if (!callerMembership || callerMembership.role_team !== "CAPTAIN") {
+      if (!isAdmin && (!callerMembership || callerMembership.role_team !== "CAPTAIN")) {
         return res.status(403).json({ message: "Only the captain can approve or reject role-change requests." });
       }
 

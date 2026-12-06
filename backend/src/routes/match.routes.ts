@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { authMiddleware } from "../middleware/auth.middleware";
+import { authMiddleware, requireAdmin } from "../middleware/auth.middleware";
 import { validate } from "../middleware/validate.middleware";
 import { requireCaptainOfMatch, requireCaptainOfEitherTeamBody } from "../middleware/matchCaptain.middleware";
 import { createNextInnings, listInningsForMatch, getInningsById } from "../controllers/innings.controller";
 import { createMatchSchema, startMatchSchema, createPracticeMatchSchema, endMatchSchema } from "../validators/match.validator";
 import {
-  createMatch, listMatches, getMatchById, startMatch, endMatch,
+  createMatch, listMatches, getMatchById, startMatch, endMatch, deleteMatch,
   acceptChallenge, rejectChallenge, cancelChallenge, createPracticeMatch,
 } from "../controllers/match.controller";
 import ballRoutes from "./ball.routes";
@@ -22,6 +22,7 @@ router.post("/", authMiddleware, validate(createMatchSchema), requireCaptainOfEi
 router.post("/practice", authMiddleware, validate(createPracticeMatchSchema), createPracticeMatch);
 router.get("/", listMatches);
 router.get("/:matchId", getMatchById);
+router.delete("/:matchId", authMiddleware, requireAdmin, deleteMatch);
 
 router.post("/:matchId/accept", authMiddleware, requireCaptainOfMatch, acceptChallenge);
 router.post("/:matchId/reject", authMiddleware, requireCaptainOfMatch, rejectChallenge);

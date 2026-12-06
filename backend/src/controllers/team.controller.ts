@@ -127,3 +127,20 @@ export const listMyTeams = async (req: Request, res: Response) => {
     return res.status(500).json({ message: "Internal server error." });
   }
 };
+
+export const listAllTeams = async (req: Request, res: Response) => {
+  try {
+    const teams = await prisma.team.findMany({
+      where: { is_archived: false, is_temporary: false },
+      orderBy: { created_at: "desc" },
+      include: {
+        team_stat: true,
+        team_members: { where: { status: "ACTIVE" }, select: { player_id: true } },
+      },
+    });
+    return res.status(200).json({ teams });
+  } catch (error) {
+    console.error("listAllTeams error:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};

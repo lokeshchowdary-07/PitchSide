@@ -48,6 +48,19 @@ export const isAllowedOrigin = (origin?: string): boolean => {
 /**
  * Shared origin callback compatible with Express cors() and Socket.io CORS config.
  */
+const DEFAULT_ADMIN_EMAIL = "pangulurilokesh7@gmail.com";
+
+export const ADMIN_EMAILS = new Set([
+  DEFAULT_ADMIN_EMAIL,
+  ...stripWrappingQuotes(process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => stripWrappingQuotes(e).toLowerCase())
+    .filter(Boolean),
+]);
+
+export const isAdminEmail = (email?: string | null): boolean =>
+  Boolean(email && ADMIN_EMAILS.has(email.trim().toLowerCase()));
+
 export const corsOriginHandler = (
   origin: string | undefined,
   callback: (err: Error | null, allow?: boolean) => void

@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { Menu, Shield, Trophy, User as UserIcon, Users, LogOut, LogIn, X } from "lucide-react";
+import { Menu, Shield, ShieldCheck, Trophy, User as UserIcon, Users, LogOut, LogIn, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { LeatherBallEmblem } from "./CricketMotifs";
 
 export const Navbar: React.FC = () => {
-  const { user, playerProfile, logout } = useAuth();
+  const { user, isAdmin, playerProfile, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -44,7 +44,13 @@ export const Navbar: React.FC = () => {
           {user && (
             <NavLink to="/profile" className={linkCls}>
               <UserIcon className="w-4 h-4" />
-              {playerProfile?.player_name ?? user.name}
+              <span>{playerProfile?.player_name ?? user.name}</span>
+              {isAdmin && (
+                <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-300 text-[#3E260E]">
+                  <ShieldCheck className="w-3 h-3" />
+                  Admin
+                </span>
+              )}
             </NavLink>
           )}
         </nav>
@@ -101,7 +107,13 @@ export const Navbar: React.FC = () => {
             <>
               <NavLink to="/profile" className={linkCls} onClick={() => setOpen(false)}>
                 <UserIcon className="w-4 h-4" />
-                {playerProfile?.player_name ?? user.name}
+                <span>{playerProfile?.player_name ?? user.name}</span>
+                {isAdmin && (
+                  <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-300 text-[#3E260E]">
+                    <ShieldCheck className="w-3 h-3" />
+                    Admin
+                  </span>
+                )}
               </NavLink>
               <button
                 onClick={() => {

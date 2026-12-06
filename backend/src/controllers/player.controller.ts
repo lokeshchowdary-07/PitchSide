@@ -495,3 +495,74 @@ export const getLeaderboard = async (req: Request, res: Response) => {
     return res.status(500).json({ message: "Internal server error." });
   }
 };
+
+export const adminUpdatePlayer = async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const existing = await prisma.player_profile.findUnique({ where: { player_id: id } });
+    if (!existing) {
+      return res.status(404).json({ message: "Player not found." });
+    }
+
+    if (req.body.player_name && existing.user_id) {
+      await prisma.user.update({
+        where: { user_id: existing.user_id },
+        data: { name: req.body.player_name },
+      });
+    }
+
+    const updated = await prisma.player_profile.update({
+      where: { player_id: id },
+      data: req.body,
+      include: { player_stat: true, user: { select: { bio: true } } },
+    });
+    const enriched = await formatPlayerWithMeta(updated);
+    return res.status(200).json({ message: "Player updated.", player: enriched });
+  } catch (error) {
+    console.error("adminUpdatePlayer error:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+export const adminDeletePlayer = async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const existing = await prisma.player_profile.findUnique({ where: { player_id: id } });
+    if (!existing) {
+      return res.status(404).json({ message: "Player not found." });
+    }
+
+    const [ballCount, matchStatCount] = await Promise.all([
+      prisma.ball.count({
+        where: {
+          OR: [
+            { striker_id: id },
+            { non_striker_id: id },
+            { bowler_id: id },
+            { fielder_id: id },
+            { dismissed_player_id: id },
+          ],
+        },
+      }),
+      prisma.playerMatchStat.count({ where: { player_id: id } }),
+    ]);
+
+    if (ballCount > 0 || matchStatCount > 0) {
+      return res.status(409).json({
+        message: "This player appears in existing match ball or scorecard records. Delete those matches first.",
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.match.updateMany({ where: { potm_player_id: id }, data: { potm_player_id: null } });
+      await tx.teamMember.deleteMany({ where: { player_id: id } });
+      await tx.playerStat.deleteMany({ where: { player_id: id } });
+      await tx.player_profile.delete({ where: { player_id: id } });
+    });
+
+    return res.status(200).json({ message: "Player deleted successfully." });
+  } catch (error) {
+    console.error("adminDeletePlayer error:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};

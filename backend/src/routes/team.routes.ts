@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authMiddleware } from "../middleware/auth.middleware";
+import { authMiddleware, requireAdmin } from "../middleware/auth.middleware";
 import { validate } from "../middleware/validate.middleware";
 import { requireTeamRole } from "../middleware/teamRole.middleware";
 
@@ -16,6 +16,7 @@ import {
   updateTeam,
   deleteTeam,
   listMyTeams,
+  listAllTeams,
 } from "../controllers/team.controller";
 
 import {
@@ -41,6 +42,7 @@ const router = Router();
 // "/me" must be registered before "/:teamId" (same HTTP method, GET) —
 // otherwise Express would treat "me" as a teamId and this route would never fire.
 router.post("/", authMiddleware, validate(createTeamSchema), createTeam);
+router.get("/", authMiddleware, requireAdmin, listAllTeams);
 router.get("/me", authMiddleware, listMyTeams);
 router.get("/:teamId", getTeamById);
 router.patch("/:teamId", authMiddleware, requireTeamRole(["CAPTAIN", "VICE_CAPTAIN"]), validate(updateTeamSchema), updateTeam);

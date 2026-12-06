@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import prisma from "../prisma";
-import { aggregatePostMatchStats } from "../utils/statAggregation.utils";
+import { aggregatePostMatchStats, revertCompletedMatchStats } from "../utils/statAggregation.utils";
+import { getIO } from "../socket";
 
 const isCaptainOfTeam = async (userId: string, teamId: string | null) => {
   if (!teamId) return null;
@@ -30,10 +31,13 @@ export const createMatch = async (req: Request, res: Response) => {
     }
 
     // figure out which team the requester actually represents — that's the challenger
+    const isAdmin = Boolean((req as any).isAdmin);
     const challengerTeamId = (await isCaptainOfTeam(userId, team1_id))
       ? team1_id
       : (await isCaptainOfTeam(userId, team2_id))
       ? team2_id
+      : isAdmin
+      ? team1_id
       : null;
 
     if (!challengerTeamId) {
@@ -71,10 +75,12 @@ const respondToChallenge = (newStatus: "SCHEDULED" | "REJECTED") =>
         return res.status(400).json({ message: `Cannot respond, challenge is already ${match.status}.` });
       }
 
-      const opponentTeamId = match.challenger_team_id === match.team1_id ? match.team2_id : match.team1_id;
-      const responder = await isCaptainOfTeam(userId, opponentTeamId);
-      if (!responder) {
-        return res.status(403).json({ message: "Only the challenged team's captain can respond." });
+      if (!(req as any).isAdmin) {
+        const opponentTeamId = match.challenger_team_id === match.team1_id ? match.team2_id : match.team1_id;
+        const responder = await isCaptainOfTeam(userId, opponentTeamId);
+        if (!responder) {
+          return res.status(403).json({ message: "Only the challenged team's captain can respond." });
+        }
       }
 
       const updated = await prisma.match.update({ where: { match_id: match.match_id }, data: { status: newStatus } });
@@ -97,13 +103,15 @@ export const cancelChallenge = async (req: Request, res: Response) => {
       return res.status(400).json({ message: `Cannot cancel, challenge is already ${match.status}.` });
     }
 
-    if (!match.challenger_team_id) {
-      return res.status(400).json({ message: "This match has no challenger team to cancel." });
-    }
+    if (!(req as any).isAdmin) {
+      if (!match.challenger_team_id) {
+        return res.status(400).json({ message: "This match has no challenger team to cancel." });
+      }
 
-    const challenger = await isCaptainOfTeam(userId, match.challenger_team_id);
-    if (!challenger) {
-      return res.status(403).json({ message: "Only the challenging team's captain can cancel." });
+      const challenger = await isCaptainOfTeam(userId, match.challenger_team_id);
+      if (!challenger) {
+        return res.status(403).json({ message: "Only the challenging team's captain can cancel." });
+      }
     }
 
     const updated = await prisma.match.update({ where: { match_id: match.match_id }, data: { status: "CANCELLED" } });
@@ -324,6 +332,59 @@ export const getMatchById = async (req: Request, res: Response) => {
     return res.status(200).json({ match });
   } catch (error) {
     console.error("getMatchById error:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+export const deleteMatch = async (req: Request, res: Response) => {
+  try {
+    const matchId = req.params.matchId as string;
+
+    const match = await prisma.match.findUnique({
+      where: { match_id: matchId },
+      include: { innings: true, team1: true, team2: true },
+    });
+
+    if (!match) {
+      return res.status(404).json({ message: "Match not found." });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (match.status === "COMPLETED") {
+        await revertCompletedMatchStats(tx, match, match.innings);
+      }
+
+      await tx.ball.deleteMany({ where: { match_id: matchId } });
+      await tx.inningStat.deleteMany({ where: { match_id: matchId } });
+      await tx.playerMatchStat.deleteMany({ where: { match_id: matchId } });
+      await tx.match.delete({ where: { match_id: matchId } });
+
+      if (match.match_type === "PRACTICE") {
+        for (const team of [match.team1, match.team2]) {
+          if (!team?.is_temporary) continue;
+          const remainingRefs = await tx.match.count({
+            where: { OR: [{ team1_id: team.team_id }, { team2_id: team.team_id }] },
+          });
+          if (remainingRefs === 0) {
+            await tx.teamMember.deleteMany({ where: { team_id: team.team_id } });
+            await tx.teamStat.deleteMany({ where: { team_id: team.team_id } });
+            await tx.team.delete({ where: { team_id: team.team_id } });
+          }
+        }
+      }
+    });
+
+    try {
+      const io = getIO();
+      io.to(`match:${matchId}`).emit("match_deleted", { match_id: matchId });
+      io.emit("match_list_updated", { action: "deleted", match_id: matchId });
+    } catch {
+      // Socket server may not be initialized in isolated script contexts
+    }
+
+    return res.status(200).json({ message: "Match deleted successfully.", match_id: matchId });
+  } catch (error) {
+    console.error("deleteMatch error:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 };

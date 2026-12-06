@@ -27,17 +27,19 @@ interface PracticePlayerDraft {
 }
 
 export const MatchHubPage: React.FC = () => {
-  const { user, playerProfile } = useAuth();
+  const { user, isAdmin, playerProfile } = useAuth();
   const navigate = useNavigate();
 
   const [matches, setMatches] = useState<Match[]>([]);
   const [myCaptainTeamIds, setMyCaptainTeamIds] = useState<Set<string>>(new Set());
   const [myTeams, setMyTeams] = useState<Team[]>([]);
+  const [allTeams, setAllTeams] = useState<Team[]>([]);
   const [featuredLive, setFeaturedLive] = useState<LiveStateResponse | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse>({ batting: [], bowling: [] });
   const [filter, setFilter] = useState<FilterTab>("ALL");
   const [showAllMatches, setShowAllMatches] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [deletingMatchId, setDeletingMatchId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prError, setPrError] = useState<string | null>(null);
 
@@ -99,36 +101,56 @@ export const MatchHubPage: React.FC = () => {
         setFeaturedLive(null);
       }
 
-      if (user && playerProfile) {
-        try {
-          const teamRes = await api.get<{ teams: Team[] }>("/teams/me");
-          const teams = teamRes.data.teams;
-          setMyTeams(teams);
-          const captainSet = new Set<string>();
-          await Promise.all(
-            teams.map(async (t) => {
-              try {
-                const memRes = await api.get<{ members: { player_id: string; role_team: string }[] }>(
-                  `/teams/${t.team_id}/members`
-                );
-                const me = memRes.data.members.find((m) => m.player_id === playerProfile.player_id);
-                if (me?.role_team === "CAPTAIN") {
-                  captainSet.add(t.team_id);
-                }
-              } catch {
-                // ignore
-              }
-            })
-          );
-          setMyCaptainTeamIds(captainSet);
-          if (captainSet.size > 0 && !chTeam1) {
-            setChTeam1(Array.from(captainSet)[0]);
+      if (user) {
+        if (isAdmin) {
+          try {
+            const allTeamsRes = await api.get<{ teams: Team[] }>("/teams");
+            setAllTeams(allTeamsRes.data.teams);
+            if (allTeamsRes.data.teams.length > 0 && !chTeam1) {
+              setChTeam1(allTeamsRes.data.teams[0].team_id);
+            }
+          } catch {
+            setAllTeams([]);
           }
-        } catch {
+        } else {
+          setAllTeams([]);
+        }
+
+        if (playerProfile) {
+          try {
+            const teamRes = await api.get<{ teams: Team[] }>("/teams/me");
+            const teams = teamRes.data.teams;
+            setMyTeams(teams);
+            const captainSet = new Set<string>();
+            await Promise.all(
+              teams.map(async (t) => {
+                try {
+                  const memRes = await api.get<{ members: { player_id: string; role_team: string }[] }>(
+                    `/teams/${t.team_id}/members`
+                  );
+                  const me = memRes.data.members.find((m) => m.player_id === playerProfile.player_id);
+                  if (me?.role_team === "CAPTAIN") {
+                    captainSet.add(t.team_id);
+                  }
+                } catch {
+                  // ignore
+                }
+              })
+            );
+            setMyCaptainTeamIds(captainSet);
+            if (captainSet.size > 0 && !chTeam1) {
+              setChTeam1(Array.from(captainSet)[0]);
+            }
+          } catch {
+            setMyTeams([]);
+          }
+        } else {
           setMyTeams([]);
+          setMyCaptainTeamIds(new Set());
         }
       } else {
         setMyTeams([]);
+        setAllTeams([]);
         setMyCaptainTeamIds(new Set());
       }
     } catch (err) {
@@ -136,7 +158,7 @@ export const MatchHubPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [user, playerProfile, chTeam1]);
+  }, [user, isAdmin, playerProfile, chTeam1]);
 
   useEffect(() => {
     void loadData();
@@ -155,12 +177,35 @@ export const MatchHubPage: React.FC = () => {
   );
 
   const canManageMatch = (m: Match) => {
+    if (isAdmin) return true;
     const isEitherCap = myCaptainTeamIds.has(m.team1_id) || myCaptainTeamIds.has(m.team2_id);
     if (m.match_type === "PRACTICE") {
       if (m.host_user_id) return m.host_user_id === user?.user_id;
       return isEitherCap;
     }
     return isEitherCap;
+  };
+
+  const handleDeleteMatch = async (m: Match) => {
+    const label = `${m.team1?.team_name ?? "Team 1"} vs ${m.team2?.team_name ?? "Team 2"}`;
+    const msg =
+      m.status === "LIVE"
+        ? `Delete LIVE match "${label}" and all recorded deliveries?`
+        : m.status === "COMPLETED"
+        ? `Delete COMPLETED match "${label}"? Career player and team stats from this match will also be reverted.`
+        : `Delete match "${label}" (${m.status}) permanently?`;
+    if (!window.confirm(msg)) return;
+
+    setDeletingMatchId(m.match_id);
+    setError(null);
+    try {
+      await api.delete(`/matches/${m.match_id}`);
+      await loadData();
+    } catch (err) {
+      setError(getApiError(err, "Failed to delete match."));
+    } finally {
+      setDeletingMatchId(null);
+    }
   };
 
   const handleChallengeRespond = async (matchId: string, action: "accept" | "reject" | "cancel") => {
@@ -356,6 +401,17 @@ export const MatchHubPage: React.FC = () => {
                       Open Scorer
                     </Link>
                   )}
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      disabled={deletingMatchId === featuredLiveMatch.match_id}
+                      onClick={() => void handleDeleteMatch(featuredLiveMatch)}
+                      className="tactile-btn inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-50 border border-red-300 text-xs sm:text-sm font-extrabold text-red-700 hover:bg-red-100"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {deletingMatchId === featuredLiveMatch.match_id ? "Deleting..." : "Delete Match"}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -445,7 +501,7 @@ export const MatchHubPage: React.FC = () => {
                           {m.status === "LIVE" ? "Watch Live" : m.status === "COMPLETED" ? "Scorecard" : "View Match"}
                         </Link>
 
-                        {m.status === "PENDING" && isOpponentCap && (
+                        {m.status === "PENDING" && (isOpponentCap || isAdmin) && (
                           <>
                             <button
                               onClick={() => handleChallengeRespond(m.match_id, "accept")}
@@ -462,7 +518,7 @@ export const MatchHubPage: React.FC = () => {
                           </>
                         )}
 
-                        {m.status === "PENDING" && isChallengerCap && (
+                        {m.status === "PENDING" && (isChallengerCap || isAdmin) && (
                           <button
                             onClick={() => handleChallengeRespond(m.match_id, "cancel")}
                             className="tactile-btn py-2.5 px-4 rounded-xl bg-red-100 border border-red-300 text-xs sm:text-sm font-extrabold text-red-800"
@@ -492,6 +548,19 @@ export const MatchHubPage: React.FC = () => {
                           >
                             Manage Score
                           </Link>
+                        )}
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={deletingMatchId === m.match_id}
+                            onClick={() => void handleDeleteMatch(m)}
+                            title="Delete match (Admin)"
+                            className="tactile-btn inline-flex items-center gap-1 py-2.5 px-3.5 rounded-xl bg-red-50 border border-red-300 text-xs font-extrabold text-red-700 hover:bg-red-100"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            {deletingMatchId === m.match_id ? "Deleting..." : "Delete"}
+                          </button>
                         )}
                       </div>
                     </div>
@@ -657,9 +726,13 @@ export const MatchHubPage: React.FC = () => {
         {/* CHALLENGE MODAL */}
         {showChallengeModal && (
           <ModalShell title="Issue Formal Match Challenge" onClose={() => setShowChallengeModal(false)}>
-            {captainTeams.length === 0 ? (
+            {(isAdmin ? allTeams : captainTeams).length === 0 ? (
               <div className="space-y-3 text-xs text-[#4B6B58]">
-                <p>You need to be the Captain of a team to issue a formal match challenge.</p>
+                <p>
+                  {isAdmin
+                    ? "Create at least two registered teams first before issuing a formal challenge."
+                    : "You need to be the Captain of a team to issue a formal match challenge."}
+                </p>
                 <Link
                   to="/teams"
                   className="tactile-btn leather-ball inline-block px-4 py-2 rounded-xl text-xs font-bold text-white"
@@ -670,14 +743,16 @@ export const MatchHubPage: React.FC = () => {
             ) : (
               <form onSubmit={handleCreateChallenge} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-[#1B6B32] mb-1">Your Team (Captain)</label>
+                  <label className="block text-xs font-bold text-[#1B6B32] mb-1">
+                    {isAdmin ? "Team 1 (Admin)" : "Your Team (Captain)"}
+                  </label>
                   <select
                     required
                     value={chTeam1}
                     onChange={(e) => setChTeam1(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-200 text-sm text-[#11311E]"
                   >
-                    {captainTeams.map((t) => (
+                    {(isAdmin ? allTeams : captainTeams).map((t) => (
                       <option key={t.team_id} value={t.team_id}>
                         {t.team_name}
                       </option>
@@ -686,7 +761,25 @@ export const MatchHubPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#1B6B32] mb-1">Opponent Team UUID</label>
+                  <label className="block text-xs font-bold text-[#1B6B32] mb-1">
+                    {isAdmin && allTeams.length > 1 ? "Opponent Team" : "Opponent Team UUID"}
+                  </label>
+                  {isAdmin && allTeams.length > 1 && (
+                    <select
+                      value={chTeam2}
+                      onChange={(e) => setChTeam2(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-200 text-sm text-[#11311E] mb-2"
+                    >
+                      <option value="">-- Select opponent team (or paste UUID below) --</option>
+                      {allTeams
+                        .filter((t) => t.team_id !== chTeam1)
+                        .map((t) => (
+                          <option key={t.team_id} value={t.team_id}>
+                            {t.team_name}
+                          </option>
+                        ))}
+                    </select>
+                  )}
                   <input
                     type="text"
                     required

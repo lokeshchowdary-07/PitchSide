@@ -10,7 +10,7 @@ import { PageTransition } from "../components/PageTransition";
 export const TeamDetailPage: React.FC = () => {
   const { teamId } = useParams<{ teamId: string }>();
   const navigate = useNavigate();
-  const { user, playerProfile } = useAuth();
+  const { user, isAdmin, playerProfile } = useAuth();
 
   const [team, setTeam] = useState<Team | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -27,7 +27,8 @@ export const TeamDetailPage: React.FC = () => {
   const [requestedRole, setRequestedRole] = useState<TeamRole>("VICE_CAPTAIN");
 
   const myMembership = members.find((m) => m.player_id === playerProfile?.player_id);
-  const isCaptain = myMembership?.role_team === "CAPTAIN";
+  const isActualCaptain = myMembership?.role_team === "CAPTAIN";
+  const isCaptain = isActualCaptain || isAdmin;
   const isVC = myMembership?.role_team === "VICE_CAPTAIN";
   const canManage = isCaptain || isVC;
 
@@ -46,7 +47,7 @@ export const TeamDetailPage: React.FC = () => {
       setEditDesc(teamRes.data.team.description ?? "");
 
       const mine = memRes.data.members.find((m) => m.player_id === playerProfile?.player_id);
-      if (mine && (mine.role_team === "CAPTAIN" || mine.role_team === "VICE_CAPTAIN")) {
+      if (isAdmin || (mine && (mine.role_team === "CAPTAIN" || mine.role_team === "VICE_CAPTAIN"))) {
         try {
           const reqRes = await api.get<{ requests: TeamMember[] }>(`/teams/${teamId}/requests`);
           setJoinRequests(reqRes.data.requests);
@@ -54,7 +55,7 @@ export const TeamDetailPage: React.FC = () => {
           setJoinRequests([]);
         }
       }
-      if (mine?.role_team === "CAPTAIN") {
+      if (isAdmin || mine?.role_team === "CAPTAIN") {
         try {
           const roleRes = await api.get<{ requests: TeamMember[] }>(`/teams/${teamId}/role-requests`);
           setRoleRequests(roleRes.data.requests);
@@ -67,7 +68,7 @@ export const TeamDetailPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [teamId, playerProfile?.player_id]);
+  }, [teamId, playerProfile?.player_id, isAdmin]);
 
   useEffect(() => {
     void loadTeam();
@@ -145,7 +146,7 @@ export const TeamDetailPage: React.FC = () => {
                 </button>
               )}
 
-              {myMembership && !isCaptain && (
+              {myMembership && !isActualCaptain && (
                 <button
                   onClick={() => act(() => api.delete(`/teams/${team.team_id}/members/me`).then(() => {}), "Left the team.")}
                   className="tactile-btn px-3.5 py-2 rounded-xl bg-red-600 text-xs font-bold text-white"
@@ -165,12 +166,13 @@ export const TeamDetailPage: React.FC = () => {
 
               {isCaptain && (
                 <button
-                  onClick={() =>
-                    act(async () => {
+                  onClick={() => {
+                    if (!window.confirm(`Archive team "${team.team_name}"? Historical matches will be kept.`)) return;
+                    void act(async () => {
                       await api.delete(`/teams/${team.team_id}`);
                       navigate("/teams");
-                    })
-                  }
+                    });
+                  }}
                   className="tactile-btn inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -235,7 +237,7 @@ export const TeamDetailPage: React.FC = () => {
           <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs font-semibold text-[#1B6B32]">{notice}</div>
         )}
 
-        {myMembership && !isCaptain && (
+        {myMembership && !isActualCaptain && (
           <div className="ground-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-[#4B6B58]">
               Want a role change? Submit a request to the team captain.
@@ -406,7 +408,7 @@ export const TeamDetailPage: React.FC = () => {
                     </>
                   )}
 
-                  {canManage && !isSelf && m.role_team !== "CAPTAIN" && !(isVC && m.role_team === "VICE_CAPTAIN") && (
+                  {canManage && !isSelf && (isAdmin || (m.role_team !== "CAPTAIN" && !(isVC && m.role_team === "VICE_CAPTAIN"))) && (
                     <button
                       onClick={() =>
                         act(

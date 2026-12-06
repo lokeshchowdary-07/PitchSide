@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { Copy, Check, Edit3, Shield, UserCheck, Calendar, ArrowLeft } from "lucide-react";
+import { Copy, Check, Edit3, Shield, Trash2, UserCheck, Calendar, ArrowLeft } from "lucide-react";
 import { api, getApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import type { BattingStyle, BowlingStyle, PlayerProfile, PlayerRole } from "../types/api";
@@ -30,8 +30,9 @@ const BOWLING_STYLES: BowlingStyle[] = [
 export const ProfilePage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
-  const { user, playerProfile, refreshProfile } = useAuth();
+  const { user, isAdmin, playerProfile, refreshProfile } = useAuth();
   const isOwn = !id || id === playerProfile?.player_id;
+  const [deletingPlayer, setDeletingPlayer] = useState(false);
 
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,25 +88,46 @@ export const ProfilePage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!player) return;
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await api.patch<{ player: PlayerProfile }>("/players/profile", {
+      const payload = {
         player_name: formName.trim(),
         player_role: formRole,
         batting_style: formBat,
         bowling_style: formBowl,
         specialization: formSpec.trim() || undefined,
-      });
+      };
+      const endpoint = isOwn && !isGuest ? "/players/profile" : `/players/${player.player_id}`;
+      const res = await api.patch<{ player: PlayerProfile }>(endpoint, payload);
       setPlayer(res.data.player);
       setEditing(false);
-      await refreshProfile();
+      if (isOwn) {
+        await refreshProfile();
+      }
       setNotice("Player card updated.");
     } catch (err) {
       setError(getApiError(err, "Failed to update profile."));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeletePlayer = async () => {
+    if (!player) return;
+    if (!window.confirm(`Delete player "${player.player_name}"? This cannot be undone.`)) return;
+    setDeletingPlayer(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.delete(`/players/${player.player_id}`);
+      navigate("/players", { replace: true });
+    } catch (err) {
+      setError(getApiError(err, "Failed to delete player."));
+    } finally {
+      setDeletingPlayer(false);
     }
   };
 
@@ -242,15 +264,28 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
-            {isOwn && !isGuest && user && (
-              <button
-                onClick={() => setEditing((v) => !v)}
-                className="tactile-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E7FDE2] border border-[#8CE279] text-xs sm:text-sm font-extrabold text-[#167A19]"
-              >
-                <Edit3 className="w-4 h-4" />
-                {editing ? "Cancel" : "Edit Profile"}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {((isOwn && !isGuest && user) || isAdmin) && (
+                <button
+                  onClick={() => setEditing((v) => !v)}
+                  className="tactile-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E7FDE2] border border-[#8CE279] text-xs sm:text-sm font-extrabold text-[#167A19]"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  {editing ? "Cancel" : "Edit Profile"}
+                </button>
+              )}
+              {isAdmin && (!isOwn || isGuest) && (
+                <button
+                  type="button"
+                  disabled={deletingPlayer}
+                  onClick={() => void handleDeletePlayer()}
+                  className="tactile-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 border border-red-300 text-xs sm:text-sm font-extrabold text-red-700 hover:bg-red-100"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {deletingPlayer ? "Deleting..." : "Delete Player"}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Teams Badges */}

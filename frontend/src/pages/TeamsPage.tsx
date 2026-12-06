@@ -8,8 +8,9 @@ import { GroundLoader, SeamDivider } from "../components/CricketMotifs";
 import { PageTransition } from "../components/PageTransition";
 
 export const TeamsPage: React.FC = () => {
-  const { user, playerProfile } = useAuth();
+  const { user, isAdmin, playerProfile } = useAuth();
   const [teams, setTeams] = useState<Team[]>([]);
+  const [allTeams, setAllTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -28,13 +29,20 @@ export const TeamsPage: React.FC = () => {
   const fetchMyTeams = async () => {
     if (!user) {
       setTeams([]);
+      setAllTeams([]);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const res = await api.get<{ teams: Team[] }>("/teams/me");
-      setTeams(res.data.teams);
+      const [myRes, allRes] = await Promise.all([
+        api.get<{ teams: Team[] }>("/teams/me"),
+        isAdmin ? api.get<{ teams: Team[] }>("/teams").catch(() => ({ data: { teams: [] } })) : Promise.resolve(null),
+      ]);
+      setTeams(myRes.data.teams);
+      if (allRes) {
+        setAllTeams(allRes.data.teams);
+      }
     } catch (err) {
       setError(getApiError(err, "Failed to load your teams."));
     } finally {
@@ -44,7 +52,7 @@ export const TeamsPage: React.FC = () => {
 
   useEffect(() => {
     void fetchMyTeams();
-  }, [user]);
+  }, [user, isAdmin]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -293,6 +301,46 @@ export const TeamsPage: React.FC = () => {
               </Link>
             ))}
           </div>
+        )}
+
+        {isAdmin && allTeams.length > 0 && (
+          <>
+            <SeamDivider label={`All Registered Teams — Admin (${allTeams.length})`} />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {allTeams.map((t) => (
+                <Link
+                  key={t.team_id}
+                  to={`/teams/${t.team_id}`}
+                  className="ground-card rounded-2xl p-5 hover:border-[#C27D16] transition-all flex flex-col justify-between gap-4 group"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-[#8D6234]">
+                        <Shield className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-[#8D6234] border border-amber-200">
+                        ADMIN ACCESS
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-extrabold text-[#11311E] group-hover:text-[#2EA44F] transition-colors">
+                      {t.team_name}
+                    </h3>
+                    <p className="text-xs text-[#4B6B58] line-clamp-2">
+                      {t.description || "Ready for match challenges and live scoring."}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-emerald-100 text-xs font-bold text-[#1B6B32]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5" />
+                      {t.team_members?.length ?? 0} Members • Manage
+                    </span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </PageTransition>
